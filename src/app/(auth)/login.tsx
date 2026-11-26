@@ -1,10 +1,32 @@
+import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { supabase } from '@/lib/supabase';
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
+  const [carregando, setCarregando] = useState(false);
+
+  async function handleLogin() {
+    if (!email.trim() || !senha.trim()) {
+      Alert.alert('Atenção', 'Preencha e-mail e senha.');
+      return;
+    }
+
+    setCarregando(true);
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password: senha,
+    });
+    setCarregando(false);
+
+    if (error) {
+      Alert.alert('Erro ao entrar', error.message);
+    }
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -37,8 +59,19 @@ export default function LoginScreen() {
             onChangeText={setSenha}
           />
 
-          <Pressable style={styles.button}>
-            <Text style={styles.buttonText}>Entrar</Text>
+          <Pressable
+            style={[styles.button, carregando && styles.buttonDisabled]}
+            onPress={handleLogin}
+            disabled={carregando}>
+            <Text style={styles.buttonText}>
+              {carregando ? 'Entrando...' : 'Entrar'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.linkButton}
+            onPress={() => router.replace('/(auth)/cadastro')}>
+            <Text style={styles.linkText}>Ainda não tem conta? Criar conta</Text>
           </Pressable>
         </View>
       </View>
@@ -105,9 +138,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 22,
   },
+  buttonDisabled: {
+    opacity: 0.6,
+  },
   buttonText: {
     color: '#FFFFFF',
     fontSize: 15,
+    fontWeight: '700',
+  },
+  linkButton: {
+    alignItems: 'center',
+    marginTop: 16,
+  },
+  linkText: {
+    color: '#205C3B',
+    fontSize: 14,
     fontWeight: '700',
   },
 });

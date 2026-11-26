@@ -1,12 +1,54 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { supabase } from '@/lib/supabase';
 
 export default function CadastroScreen() {
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
+  const [carregando, setCarregando] = useState(false);
+
+  async function handleCadastro() {
+    if (!nome.trim() || !email.trim() || !senha.trim()) {
+      Alert.alert('Atenção', 'Preencha nome, e-mail e senha.');
+      return;
+    }
+
+    if (senha.length < 6) {
+      Alert.alert('Atenção', 'A senha precisa ter pelo menos 6 caracteres.');
+      return;
+    }
+
+    setCarregando(true);
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password: senha,
+      options: {
+        data: {
+          nome: nome.trim(),
+        },
+      },
+    });
+    setCarregando(false);
+
+    if (error) {
+      Alert.alert('Erro ao cadastrar', error.message);
+      return;
+    }
+
+    if (data.session) {
+      Alert.alert('Bem-vindo!', 'Sua conta foi criada com sucesso.');
+    } else {
+      Alert.alert(
+        'Conta criada!',
+        'Verifique seu e-mail para confirmar o cadastro e depois faça login.'
+      );
+      router.replace('/(auth)/login');
+    }
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -41,15 +83,20 @@ export default function CadastroScreen() {
           <Text style={styles.label}>Senha</Text>
           <TextInput
             style={styles.input}
-            placeholder="Crie uma senha"
+            placeholder="Mínimo 6 caracteres"
             placeholderTextColor="#829087"
             secureTextEntry
             value={senha}
             onChangeText={setSenha}
           />
 
-          <Pressable style={styles.button}>
-            <Text style={styles.buttonText}>Cadastrar</Text>
+          <Pressable
+            style={[styles.button, carregando && styles.buttonDisabled]}
+            onPress={handleCadastro}
+            disabled={carregando}>
+            <Text style={styles.buttonText}>
+              {carregando ? 'Cadastrando...' : 'Cadastrar'}
+            </Text>
           </Pressable>
 
           <Pressable
@@ -121,6 +168,9 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: 'center',
     marginTop: 22,
+  },
+  buttonDisabled: {
+    opacity: 0.6,
   },
   buttonText: {
     color: '#FFFFFF',
