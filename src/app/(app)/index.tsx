@@ -1,24 +1,55 @@
 import { supabase } from '@/lib/supabase';
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import React, { useCallback, useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
 export default function HomeScreen() {
-  const [mensagem, setMensagem] = React.useState('Testando conexão...');
+  const [mensagem, setMensagem] = useState('Testando conexão...');
+  const [nome, setNome] = useState('');
+  const [fotoUri, setFotoUri] = useState<string | null>(null);
+
   React.useEffect(() => {
-  async function testarConexao() {
-    const { data, error } = await supabase
-      .from('teste_conexao')
-      .select('*');
+    async function testarConexao() {
+      const { error } = await supabase.from('teste_conexao').select('*');
 
-    if (error) {
-      setMensagem('Erro: ' + error.message);
-    } else {
-      setMensagem('Conexão com Supabase funcionando!');
+      if (error) {
+        setMensagem('Erro: ' + error.message);
+      } else {
+        setMensagem('Conexão com Supabase funcionando!');
+      }
     }
-  }
 
-  testarConexao();
-}, []);
+    testarConexao();
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      async function carregarUsuario() {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+
+        if (user) {
+          setNome(user.user_metadata?.nome ?? '');
+          setFotoUri(user.user_metadata?.avatar_url ?? null);
+        }
+      }
+
+      carregarUsuario();
+    }, [])
+  );
+
+  const iniciais = nome.trim()
+    ? nome
+        .trim()
+        .split(' ')
+        .map((p) => p[0])
+        .slice(0, 2)
+        .join('')
+        .toUpperCase()
+    : 'CD';
+
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false}>
@@ -27,9 +58,15 @@ export default function HomeScreen() {
             <Text style={styles.greeting}>CONTROLE DA CASA</Text>
             <Text style={styles.title}>Casa em Dia 🏡</Text>
           </View>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>CD</Text>
-          </View>
+          <Pressable
+            style={styles.avatar}
+            onPress={() => router.push('/perfil')}>
+            {fotoUri ? (
+              <Image source={{ uri: fotoUri }} style={styles.avatarImage} />
+            ) : (
+              <Text style={styles.avatarText}>{iniciais}</Text>
+            )}
+          </Pressable>
         </View>
 
         <View style={styles.balanceCard}>
@@ -76,7 +113,7 @@ export default function HomeScreen() {
 
         <View style={styles.footer}>
           <Text style={styles.footerText}>CASA EM DIA • FINANÇAS EM FAMÍLIA</Text>
-         <Text style={styles.demo}>{mensagem}</Text>
+          <Text style={styles.demo}>{mensagem}</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -108,15 +145,23 @@ const styles = StyleSheet.create({
   },
   avatar: {
     backgroundColor: '#DCEBE0',
-    width: 45,
-    height: 45,
-    borderRadius: 24,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: '#205C3B',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
   },
   avatarText: {
     color: '#23613D',
     fontWeight: '800',
+    fontSize: 15,
   },
   balanceCard: {
     backgroundColor: '#205C3B',
