@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "Casa em Dia",
+    "slug": "casa-em-dia",
+    "scheme": "casa-em-dia",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "plugins": [
+      "expo-router"
+    ]
+  }
+}
