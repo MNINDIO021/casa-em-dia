@@ -332,6 +332,11 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
             </Text>
           </Pressable>
         </View>
+        <DashboardCharts
+       lancamentos={lancamentos}
+       carregando={carregandoDados}
+       erro={erroCarregamento}
+     />
 
         <Text style={styles.sectionTitle}>Contas da casa</Text>
 
