@@ -82,10 +82,23 @@ export default function HomeScreen() {
   const [salvando, setSalvando] = useState(false);
   const [planejamentoVisivel, setPlanejamentoVisivel] = useState(false);
   const [atualizacaoPlanejamento, setAtualizacaoPlanejamento] = useState(0);
+  const [mesSelecionado, setMesSelecionado] = useState(() => {
+    const agora = new Date();
+    return new Date(agora.getFullYear(), agora.getMonth(), 1);
+  });
+
+  const mudarMes = (delta: number) => {
+    setMesSelecionado(
+      (atual) => new Date(atual.getFullYear(), atual.getMonth() + delta, 1)
+    );
+  };
+
+  const labelMes = mesSelecionado
+    .toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+    .replace(/^./, (c) => c.toUpperCase());
   const carregarResumo = useCallback(async () => {
     setCarregandoDados(true);
-
-    const {
+const {
       data: { user },
     } = await supabase.auth.getUser();
 
@@ -97,19 +110,28 @@ export default function HomeScreen() {
     setNome(user.user_metadata?.nome ?? '');
     setFotoUri(user.user_metadata?.avatar_url ?? null);
 
+    const ano = mesSelecionado.getFullYear();
+    const mes = mesSelecionado.getMonth();
+    const inicioMes = new Date(ano, mes, 1).toISOString().slice(0, 10);
+    const inicioProximoMes = new Date(ano, mes + 1, 1).toISOString().slice(0, 10);
+
     const [
-  { data: receitasData, error: erroReceitas },
-  { data: despesasData, error: erroDespesas },
-] = await Promise.all([
+      { data: receitasData, error: erroReceitas },
+      { data: despesasData, error: erroDespesas },
+    ] = await Promise.all([
       supabase
         .from('receitas')
         .select('id, descricao, categoria, valor, data_lancamento')
         .eq('user_id', user.id)
+        .gte('data_lancamento', inicioMes)
+        .lt('data_lancamento', inicioProximoMes)
         .order('data_lancamento', { ascending: false }),
       supabase
         .from('despesas')
         .select('id, descricao, categoria, valor, data_lancamento')
         .eq('user_id', user.id)
+        .gte('data_lancamento', inicioMes)
+        .lt('data_lancamento', inicioProximoMes)
         .order('data_lancamento', { ascending: false }),
     ]);
 setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
@@ -147,7 +169,7 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
     setTotalDespesas(somaDespesas);
     setLancamentos(combinados);
     setCarregandoDados(false);
-  }, []);
+ }, [mesSelecionado]);
 
   useFocusEffect(
     useCallback(() => {
