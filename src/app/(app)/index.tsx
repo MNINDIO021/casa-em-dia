@@ -414,13 +414,14 @@ export default function HomeScreen() {
                           ? styles.categoryChipExpenseActive
                           : styles.categoryChipIncomeActive),
                     ]}
-                          onPress={() => selecionarCategoria(cat)}>                    <Text
-                      style={[
-                        styles.categoryChipText,
-                        selecionada && styles.categoryChipTextActive,
-                      ]}>
-                      {cat}
-                    </Text>
+                          onPress={() => selecionarCategoria(cat)}>
+                        <Text
+                              style={[
+                         styles.categoryChipText,
+                   selecionada && styles.categoryChipTextActive,
+                             ]}>
+                        {cat}
+                      </Text>
                   </Pressable>
                 );
               })}
