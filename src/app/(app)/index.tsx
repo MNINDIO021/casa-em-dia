@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { DashboardCharts } from '@/components/DashboardCharts';
+import { PlanejamentoModal } from '@/components/PlanejamentoModal';
 import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import {
@@ -46,7 +47,21 @@ const CATEGORIAS_RECEITA = [
   'Investimentos',
   'Outros',
 ];
+function formatarCampoMoeda(texto: string) {
+  const digitos = texto.replace(/\D/g, '');
+  if (!digitos) return '';
+  const numero = Number(digitos) / 100;
+  return `$ ${numero.toLocaleString('pt-BR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
 
+function converterMoedaParaNumero(texto: string): number {
+  const digitos = texto.replace(/\D/g, '');
+  if (!digitos) return 0;
+  return Number(digitos) / 100;
+}
 export default function HomeScreen() {
   const [nome, setNome] = useState('');
   const [fotoUri, setFotoUri] = useState<string | null>(null);
@@ -64,6 +79,7 @@ export default function HomeScreen() {
   const [categoria, setCategoria] = useState('Mercado');
   const [valorTexto, setValorTexto] = useState('');
   const [salvando, setSalvando] = useState(false);
+  const [planejamentoVisivel, setPlanejamentoVisivel] = useState(false);
   const carregarResumo = useCallback(async () => {
     setCarregandoDados(true);
 
@@ -163,8 +179,8 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
   }
 
   async function handleSalvarLancamento() {
-    const valorLimpo = Number(valorTexto.replace(',', '.'));
-    if (!descricao.trim()) {
+    const valorLimpo = converterMoedaParaNumero(valorTexto);  
+      if (!descricao.trim()) {
       Alert.alert('Atenção', 'Informe uma descrição.');
       return;
     }
@@ -332,6 +348,12 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
             </Text>
           </Pressable>
         </View>
+        <Pressable
+            style={styles.planningAction}
+             onPress={() => setPlanejamentoVisivel(true)}>
+            <Text style={styles.planningActionIcon}>🗓️</Text>
+             <Text style={styles.planningActionText}>Planejamento / Boleto</Text>
+          </Pressable>
         <DashboardCharts
        lancamentos={lancamentos}
        carregando={carregandoDados}
@@ -445,15 +467,15 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
               onChangeText={setDescricao}
             />
 
-            <Text style={styles.label}>Valor (R$)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="0,00"
-              placeholderTextColor="#829087"
-              keyboardType="decimal-pad"
-              value={valorTexto}
-              onChangeText={setValorTexto}
-            />
+            <Text style={styles.label}>Valor ($)</Text>
+<TextInput
+  style={styles.input}
+  placeholder="$ 0,00"
+  placeholderTextColor="#829087"
+  keyboardType="number-pad"
+  value={valorTexto}
+  onChangeText={(texto) => setValorTexto(formatarCampoMoeda(texto))}
+/>
 
             <View style={styles.modalActions}>
               <Pressable
@@ -493,6 +515,11 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      <PlanejamentoModal
+        visivel={planejamentoVisivel}
+        onFechar={() => setPlanejamentoVisivel(false)}
+        onAtualizar={carregarResumo}
+      />
     </SafeAreaView>
   );
 }
@@ -826,5 +853,26 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: {
     opacity: 0.6,
-  },
+  },planningAction: {
+  marginHorizontal: 20,
+  marginTop: 10,
+  backgroundColor: '#FFFFFF',
+  borderRadius: 14,
+  paddingVertical: 12,
+  paddingHorizontal: 14,
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 8,
+  borderWidth: 1,
+  borderColor: '#D8E0DA',
+},
+planningActionIcon: {
+  fontSize: 16,
+},
+planningActionText: {
+  color: '#183D2B',
+  fontSize: 14,
+  fontWeight: '800',
+},
 });
