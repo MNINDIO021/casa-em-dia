@@ -23,9 +23,28 @@ type LancamentoItem = {
   dbId: string | number;
   tipo: TipoLancamento;
   descricao: string;
+  categoria: string;
   valor: number;
   data_lancamento: string;
 };
+
+const CATEGORIAS_DESPESA = [
+  'Mercado',
+  'Moradia',
+  'Contas',
+  'Transporte',
+  'Saúde',
+  'Lazer',
+  'Outros',
+];
+
+const CATEGORIAS_RECEITA = [
+  'Salário',
+  'Freelance',
+  'Vendas',
+  'Investimentos',
+  'Outros',
+];
 
 export default function HomeScreen() {
   const [nome, setNome] = useState('');
@@ -40,6 +59,7 @@ export default function HomeScreen() {
   const [lancamentoEditando, setLancamentoEditando] =
     useState<LancamentoItem | null>(null);
   const [descricao, setDescricao] = useState('');
+  const [categoria, setCategoria] = useState('Mercado');
   const [valorTexto, setValorTexto] = useState('');
   const [salvando, setSalvando] = useState(false);
 
@@ -61,12 +81,12 @@ export default function HomeScreen() {
     const [{ data: receitasData }, { data: despesasData }] = await Promise.all([
       supabase
         .from('receitas')
-        .select('id, descricao, valor, data_lancamento')
+        .select('id, descricao, categoria, valor, data_lancamento')
         .eq('user_id', user.id)
         .order('data_lancamento', { ascending: false }),
       supabase
         .from('despesas')
-        .select('id, descricao, valor, data_lancamento')
+        .select('id, descricao, categoria, valor, data_lancamento')
         .eq('user_id', user.id)
         .order('data_lancamento', { ascending: false }),
     ]);
@@ -86,6 +106,7 @@ export default function HomeScreen() {
         dbId: item.id,
         tipo: 'receita' as const,
         descricao: item.descricao,
+        categoria: item.categoria || 'Outros',
         valor: Number(item.valor || 0),
         data_lancamento: item.data_lancamento,
       })),
@@ -94,6 +115,7 @@ export default function HomeScreen() {
         dbId: item.id,
         tipo: 'despesa' as const,
         descricao: item.descricao,
+        categoria: item.categoria || 'Outros',
         valor: Number(item.valor || 0),
         data_lancamento: item.data_lancamento,
       })),
@@ -112,17 +134,26 @@ export default function HomeScreen() {
   );
 
   function abrirModalNovo(tipo: TipoLancamento) {
+    const categoriaInicial =
+      tipo === 'despesa' ? CATEGORIAS_DESPESA[0] : CATEGORIAS_RECEITA[0];
     setLancamentoEditando(null);
     setTipoAtual(tipo);
-    setDescricao('');
+    setCategoria(categoriaInicial);
+    setDescricao(categoriaInicial);
     setValorTexto('');
     setModalAberto(true);
+  }
+
+  function selecionarCategoria(cat: string) {
+    setCategoria(cat);
+    setDescricao(cat === 'Outros' ? '' : cat);
   }
 
   function abrirModalEditar(item: LancamentoItem) {
     setLancamentoEditando(item);
     setTipoAtual(item.tipo);
     setDescricao(item.descricao);
+    setCategoria(item.categoria || 'Outros');
     setValorTexto(String(item.valor).replace('.', ','));
     setModalAberto(true);
   }
@@ -155,6 +186,7 @@ export default function HomeScreen() {
           .from(tabela)
           .update({
             descricao: descricao.trim(),
+            categoria,
             valor: valorLimpo,
           })
           .eq('id', lancamentoEditando.dbId)
@@ -162,6 +194,7 @@ export default function HomeScreen() {
       : await supabase.from(tabela).insert({
           user_id: user.id,
           descricao: descricao.trim(),
+          categoria,
           valor: valorLimpo,
         });
 
@@ -224,6 +257,7 @@ export default function HomeScreen() {
 
   const saldo = totalReceitas - totalDespesas;
   const ehDespesa = tipoAtual === 'despesa';
+  const listaCategorias = ehDespesa ? CATEGORIAS_DESPESA : CATEGORIAS_RECEITA;
 
   const formatarMoeda = (valor: number) =>
     valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -314,10 +348,10 @@ export default function HomeScreen() {
                 key={item.id}
                 style={styles.itemRow}
                 onPress={() => abrirModalEditar(item)}>
-                <View>
+                <View style={styles.itemInfo}>
                   <Text style={styles.itemDesc}>{item.descricao}</Text>
                   <Text style={styles.itemDate}>
-                    {item.data_lancamento} • Toque para editar
+                    {item.categoria} • {item.data_lancamento}
                   </Text>
                 </View>
                 <Text
@@ -365,6 +399,32 @@ export default function HomeScreen() {
                   ? 'Novo gasto'
                   : 'Nova receita'}
             </Text>
+
+            <Text style={styles.label}>Categoria</Text>
+            <View style={styles.categoryWrap}>
+              {listaCategorias.map((cat) => {
+                const selecionada = categoria === cat;
+                return (
+                  <Pressable
+                    key={cat}
+                    style={[
+                      styles.categoryChip,
+                      selecionada &&
+                        (ehDespesa
+                          ? styles.categoryChipExpenseActive
+                          : styles.categoryChipIncomeActive),
+                    ]}
+                          onPress={() => selecionarCategoria(cat)}>                    <Text
+                      style={[
+                        styles.categoryChipText,
+                        selecionada && styles.categoryChipTextActive,
+                      ]}>
+                      {cat}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
 
             <Text style={styles.label}>Descrição</Text>
             <TextInput
@@ -593,6 +653,10 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#EEF2EF',
   },
+  itemInfo: {
+    flex: 1,
+    paddingRight: 10,
+  },
   itemDesc: {
     color: '#183D2B',
     fontSize: 15,
@@ -664,6 +728,35 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginTop: 12,
     marginBottom: 6,
+  },
+  categoryWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  categoryChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#EEF2EF',
+    borderWidth: 1,
+    borderColor: '#DCE5DE',
+  },
+  categoryChipExpenseActive: {
+    backgroundColor: '#B42318',
+    borderColor: '#B42318',
+  },
+  categoryChipIncomeActive: {
+    backgroundColor: '#205C3B',
+    borderColor: '#205C3B',
+  },
+  categoryChipText: {
+    color: '#244B34',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  categoryChipTextActive: {
+    color: '#FFFFFF',
   },
   input: {
     backgroundColor: '#F5F7F5',
