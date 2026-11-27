@@ -3,6 +3,7 @@ import { DashboardCharts } from '@/components/DashboardCharts';
 import { PlanejamentoModal } from '@/components/PlanejamentoModal';
 import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
+import { AlertaContasCard } from '@/components/AlertaContasCard';
 import {
   Alert,
   Image,
@@ -80,6 +81,7 @@ export default function HomeScreen() {
   const [valorTexto, setValorTexto] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [planejamentoVisivel, setPlanejamentoVisivel] = useState(false);
+  const [atualizacaoPlanejamento, setAtualizacaoPlanejamento] = useState(0);
   const carregarResumo = useCallback(async () => {
     setCarregandoDados(true);
 
@@ -327,6 +329,10 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
             </View>
           </View>
         </View>
+        <AlertaContasCard
+  gatilhoAtualizacao={atualizacaoPlanejamento}
+  onAbrirPlanejamento={() => setPlanejamentoVisivel(true)}
+/>
 
         <Text style={styles.sectionTitle}>Acesso rápido</Text>
 
@@ -518,7 +524,10 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
       <PlanejamentoModal
         visivel={planejamentoVisivel}
         onFechar={() => setPlanejamentoVisivel(false)}
-        onAtualizar={carregarResumo}
+        onAtualizar={() => {
+        carregarResumo();
+        setAtualizacaoPlanejamento((prev) => prev + 1);
+      }}
       />
     </SafeAreaView>
   );
