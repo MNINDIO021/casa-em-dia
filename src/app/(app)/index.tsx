@@ -20,6 +20,7 @@ type TipoLancamento = 'despesa' | 'receita';
 
 type LancamentoItem = {
   id: string;
+  dbId: string | number;
   tipo: TipoLancamento;
   descricao: string;
   valor: number;
@@ -36,6 +37,8 @@ export default function HomeScreen() {
 
   const [modalAberto, setModalAberto] = useState(false);
   const [tipoAtual, setTipoAtual] = useState<TipoLancamento>('despesa');
+  const [lancamentoEditando, setLancamentoEditando] =
+    useState<LancamentoItem | null>(null);
   const [descricao, setDescricao] = useState('');
   const [valorTexto, setValorTexto] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -80,6 +83,7 @@ export default function HomeScreen() {
     const combinados: LancamentoItem[] = [
       ...(receitasData ?? []).map((item) => ({
         id: `r-${item.id}`,
+        dbId: item.id,
         tipo: 'receita' as const,
         descricao: item.descricao,
         valor: Number(item.valor || 0),
@@ -87,6 +91,7 @@ export default function HomeScreen() {
       })),
       ...(despesasData ?? []).map((item) => ({
         id: `d-${item.id}`,
+        dbId: item.id,
         tipo: 'despesa' as const,
         descricao: item.descricao,
         valor: Number(item.valor || 0),
@@ -106,10 +111,19 @@ export default function HomeScreen() {
     }, [carregarResumo])
   );
 
-  function abrirModal(tipo: TipoLancamento) {
+  function abrirModalNovo(tipo: TipoLancamento) {
+    setLancamentoEditando(null);
     setTipoAtual(tipo);
     setDescricao('');
     setValorTexto('');
+    setModalAberto(true);
+  }
+
+  function abrirModalEditar(item: LancamentoItem) {
+    setLancamentoEditando(item);
+    setTipoAtual(item.tipo);
+    setDescricao(item.descricao);
+    setValorTexto(String(item.valor).replace('.', ','));
     setModalAberto(true);
   }
 
@@ -135,11 +149,22 @@ export default function HomeScreen() {
 
     setSalvando(true);
     const tabela = tipoAtual === 'receita' ? 'receitas' : 'despesas';
-    const { error } = await supabase.from(tabela).insert({
-      user_id: user.id,
-      descricao: descricao.trim(),
-      valor: valorLimpo,
-    });
+
+    const { error } = lancamentoEditando
+      ? await supabase
+          .from(tabela)
+          .update({
+            descricao: descricao.trim(),
+            valor: valorLimpo,
+          })
+          .eq('id', lancamentoEditando.dbId)
+          .eq('user_id', user.id)
+      : await supabase.from(tabela).insert({
+          user_id: user.id,
+          descricao: descricao.trim(),
+          valor: valorLimpo,
+        });
+
     setSalvando(false);
 
     if (error) {
@@ -148,10 +173,57 @@ export default function HomeScreen() {
     }
 
     setModalAberto(false);
+    setLancamentoEditando(null);
+    await carregarResumo();
+  }
+
+  function handleConfirmarExclusao() {
+    if (!lancamentoEditando) return;
+
+    Alert.alert(
+      'Excluir lançamento',
+      `Deseja apagar "${lancamentoEditando.descricao}"?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Excluir',
+          style: 'destructive',
+          onPress: executarExclusao,
+        },
+      ]
+    );
+  }
+
+  async function executarExclusao() {
+    if (!lancamentoEditando) return;
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) return;
+
+    setSalvando(true);
+    const tabela = lancamentoEditando.tipo === 'receita' ? 'receitas' : 'despesas';
+    const { error } = await supabase
+      .from(tabela)
+      .delete()
+      .eq('id', lancamentoEditando.dbId)
+      .eq('user_id', user.id);
+    setSalvando(false);
+
+    if (error) {
+      Alert.alert('Erro ao excluir', error.message);
+      return;
+    }
+
+    setModalAberto(false);
+    setLancamentoEditando(null);
     await carregarResumo();
   }
 
   const saldo = totalReceitas - totalDespesas;
+  const ehDespesa = tipoAtual === 'despesa';
 
   const formatarMoeda = (valor: number) =>
     valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -205,13 +277,21 @@ export default function HomeScreen() {
         <Text style={styles.sectionTitle}>Acesso rápido</Text>
 
         <View style={styles.actions}>
-          <Pressable style={styles.action} onPress={() => abrirModal('despesa')}>
-            <Text style={styles.actionIcon}>＋</Text>
-            <Text style={styles.actionText}>Adicionar gasto</Text>
+          <Pressable
+            style={[styles.action, styles.actionExpense]}
+            onPress={() => abrirModalNovo('despesa')}>
+            <Text style={[styles.actionIcon, styles.expenseText]}>↓</Text>
+            <Text style={[styles.actionText, styles.expenseText]}>
+              Adicionar gasto
+            </Text>
           </Pressable>
-          <Pressable style={styles.action} onPress={() => abrirModal('receita')}>
-            <Text style={styles.actionIcon}>↗</Text>
-            <Text style={styles.actionText}>Adicionar receita</Text>
+          <Pressable
+            style={[styles.action, styles.actionIncome]}
+            onPress={() => abrirModalNovo('receita')}>
+            <Text style={[styles.actionIcon, styles.incomeText]}>↑</Text>
+            <Text style={[styles.actionText, styles.incomeText]}>
+              Adicionar receita
+            </Text>
           </Pressable>
         </View>
 
@@ -230,10 +310,15 @@ export default function HomeScreen() {
         ) : (
           <View style={styles.listCard}>
             {lancamentos.map((item) => (
-              <View key={item.id} style={styles.itemRow}>
+              <Pressable
+                key={item.id}
+                style={styles.itemRow}
+                onPress={() => abrirModalEditar(item)}>
                 <View>
                   <Text style={styles.itemDesc}>{item.descricao}</Text>
-                  <Text style={styles.itemDate}>{item.data_lancamento}</Text>
+                  <Text style={styles.itemDate}>
+                    {item.data_lancamento} • Toque para editar
+                  </Text>
                 </View>
                 <Text
                   style={[
@@ -242,7 +327,7 @@ export default function HomeScreen() {
                   ]}>
                   {item.tipo === 'receita' ? '+' : '-'} {formatarMoeda(item.valor)}
                 </Text>
-              </View>
+              </Pressable>
             ))}
           </View>
         )}
@@ -257,16 +342,34 @@ export default function HomeScreen() {
           style={styles.modalBackdrop}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <View style={styles.modalCard}>
+            <View
+              style={[
+                styles.typeBadge,
+                ehDespesa ? styles.typeBadgeExpense : styles.typeBadgeIncome,
+              ]}>
+              <Text
+                style={[
+                  styles.typeBadgeText,
+                  ehDespesa ? styles.expenseText : styles.incomeText,
+                ]}>
+                {ehDespesa ? '↓ SAÍDA DE DINHEIRO' : '↑ ENTRADA DE DINHEIRO'}
+              </Text>
+            </View>
+
             <Text style={styles.modalTitle}>
-              {tipoAtual === 'receita' ? 'Nova receita' : 'Novo gasto'}
+              {lancamentoEditando
+                ? ehDespesa
+                  ? 'Editar gasto'
+                  : 'Editar receita'
+                : ehDespesa
+                  ? 'Novo gasto'
+                  : 'Nova receita'}
             </Text>
 
             <Text style={styles.label}>Descrição</Text>
             <TextInput
               style={styles.input}
-              placeholder={
-                tipoAtual === 'receita' ? 'Ex.: Salário' : 'Ex.: Supermercado'
-              }
+              placeholder={ehDespesa ? 'Ex.: Supermercado' : 'Ex.: Salário'}
               placeholderTextColor="#829087"
               value={descricao}
               onChangeText={setDescricao}
@@ -290,14 +393,33 @@ export default function HomeScreen() {
                 <Text style={styles.cancelBtnText}>Cancelar</Text>
               </Pressable>
               <Pressable
-                style={[styles.saveBtn, salvando && styles.buttonDisabled]}
+                style={[
+                  styles.saveBtn,
+                  ehDespesa ? styles.saveBtnExpense : styles.saveBtnIncome,
+                  salvando && styles.buttonDisabled,
+                ]}
                 onPress={handleSalvarLancamento}
                 disabled={salvando}>
                 <Text style={styles.saveBtnText}>
-                  {salvando ? 'A guardar...' : 'Guardar'}
+                  {salvando
+                    ? 'A guardar...'
+                    : lancamentoEditando
+                      ? 'Salvar'
+                      : ehDespesa
+                        ? 'Registrar gasto'
+                        : 'Registrar receita'}
                 </Text>
               </Pressable>
             </View>
+
+            {lancamentoEditando && (
+              <Pressable
+                style={styles.deleteBtn}
+                onPress={handleConfirmarExclusao}
+                disabled={salvando}>
+                <Text style={styles.deleteBtnText}>Excluir lançamento</Text>
+              </Pressable>
+            )}
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -411,19 +533,24 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     padding: 17,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E6ECE7',
+    borderWidth: 1.5,
+  },
+  actionExpense: {
+    borderColor: '#F5C2C0',
+    backgroundColor: '#FFF8F7',
+  },
+  actionIncome: {
+    borderColor: '#C4E3CE',
+    backgroundColor: '#F6FCF8',
   },
   actionIcon: {
-    color: '#23613D',
-    fontSize: 28,
-    fontWeight: '600',
+    fontSize: 26,
+    fontWeight: '800',
   },
   actionText: {
-    color: '#244B34',
     fontWeight: '700',
-    fontSize: 12,
-    marginTop: 8,
+    fontSize: 13,
+    marginTop: 6,
   },
   emptyCard: {
     backgroundColor: '#FFFFFF',
@@ -507,6 +634,24 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 22,
     padding: 22,
   },
+  typeBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    marginBottom: 10,
+  },
+  typeBadgeExpense: {
+    backgroundColor: '#FCE8E6',
+  },
+  typeBadgeIncome: {
+    backgroundColor: '#E3F5E9',
+  },
+  typeBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
   modalTitle: {
     color: '#183D2B',
     fontSize: 20,
@@ -551,13 +696,30 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 14,
     borderRadius: 12,
-    backgroundColor: '#205C3B',
     alignItems: 'center',
+  },
+  saveBtnExpense: {
+    backgroundColor: '#B42318',
+  },
+  saveBtnIncome: {
+    backgroundColor: '#205C3B',
   },
   saveBtnText: {
     color: '#FFFFFF',
     fontWeight: '700',
     fontSize: 15,
+  },
+  deleteBtn: {
+    marginTop: 12,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#FCE8E6',
+    alignItems: 'center',
+  },
+  deleteBtnText: {
+    color: '#B42318',
+    fontWeight: '700',
+    fontSize: 14,
   },
   buttonDisabled: {
     opacity: 0.6,
