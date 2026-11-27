@@ -1,180 +1,507 @@
-import { Image } from 'expo-image';
-import { SymbolView } from 'expo-symbols';
-import { Platform, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { supabase } from '@/lib/supabase';
+import { useFocusEffect } from 'expo-router';
+import React, { useCallback, useMemo, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ExternalLink } from '@/components/external-link';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Collapsible } from '@/components/ui/collapsible';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+type TipoLancamento = 'despesa' | 'receita';
+type FiltroTipo = 'todos' | 'despesa' | 'receita';
 
-export default function TabTwoScreen() {
-  const safeAreaInsets = useSafeAreaInsets();
-  const insets = {
-    ...safeAreaInsets,
-    bottom: safeAreaInsets.bottom + BottomTabInset + Spacing.three,
-  };
-  const theme = useTheme();
+type LancamentoItem = {
+  id: string;
+  tipo: TipoLancamento;
+  descricao: string;
+  categoria: string;
+  valor: number;
+  data_lancamento: string;
+};
 
-  const contentPlatformStyle = Platform.select({
-    android: {
-      paddingTop: insets.top,
-      paddingLeft: insets.left,
-      paddingRight: insets.right,
-      paddingBottom: insets.bottom,
-    },
-    web: {
-      paddingTop: Spacing.six,
-      paddingBottom: Spacing.four,
-    },
-  });
+export default function ContasScreen() {
+  const [lancamentos, setLancamentos] = useState<LancamentoItem[]>([]);
+  const [carregando, setCarregando] = useState(false);
+
+  const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>('todos');
+  const [filtroCategoria, setFiltroCategoria] = useState('Todas');
+  const [busca, setBusca] = useState('');
+
+  const carregarHistorico = useCallback(async () => {
+    setCarregando(true);
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      setCarregando(false);
+      return;
+    }
+
+    const [{ data: receitasData }, { data: despesasData }] = await Promise.all([
+      supabase
+        .from('receitas')
+        .select('id, descricao, categoria, valor, data_lancamento')
+        .eq('user_id', user.id)
+        .order('data_lancamento', { ascending: false }),
+      supabase
+        .from('despesas')
+        .select('id, descricao, categoria, valor, data_lancamento')
+        .eq('user_id', user.id)
+        .order('data_lancamento', { ascending: false }),
+    ]);
+
+    const combinados: LancamentoItem[] = [
+      ...(receitasData ?? []).map((item) => ({
+        id: `r-${item.id}`,
+        tipo: 'receita' as const,
+        descricao: item.descricao,
+        categoria: item.categoria || 'Outros',
+        valor: Number(item.valor || 0),
+        data_lancamento: item.data_lancamento,
+      })),
+      ...(despesasData ?? []).map((item) => ({
+        id: `d-${item.id}`,
+        tipo: 'despesa' as const,
+        descricao: item.descricao,
+        categoria: item.categoria || 'Outros',
+        valor: Number(item.valor || 0),
+        data_lancamento: item.data_lancamento,
+      })),
+    ].sort((a, b) => b.data_lancamento.localeCompare(a.data_lancamento));
+
+    setLancamentos(combinados);
+    setCarregando(false);
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      carregarHistorico();
+    }, [carregarHistorico])
+  );
+
+  const categoriasDisponiveis = useMemo(() => {
+    const base =
+      filtroTipo === 'todos'
+        ? lancamentos
+        : lancamentos.filter((item) => item.tipo === filtroTipo);
+
+    const unicas = Array.from(new Set(base.map((item) => item.categoria))).sort();
+    return ['Todas', ...unicas];
+  }, [lancamentos, filtroTipo]);
+
+  const lancamentosFiltrados = useMemo(() => {
+    const termo = busca.trim().toLowerCase();
+
+    return lancamentos.filter((item) => {
+      const bateTipo = filtroTipo === 'todos' || item.tipo === filtroTipo;
+      const bateCategoria =
+        filtroCategoria === 'Todas' || item.categoria === filtroCategoria;
+      const bateBusca =
+        !termo ||
+        item.descricao.toLowerCase().includes(termo) ||
+        item.categoria.toLowerCase().includes(termo);
+
+      return bateTipo && bateCategoria && bateBusca;
+    });
+  }, [lancamentos, filtroTipo, filtroCategoria, busca]);
+
+  const resumoFiltrado = useMemo(() => {
+    return lancamentosFiltrados.reduce(
+      (acc, item) => {
+        if (item.tipo === 'receita') {
+          acc.receitas += item.valor;
+        } else {
+          acc.despesas += item.valor;
+        }
+        return acc;
+      },
+      { receitas: 0, despesas: 0 }
+    );
+  }, [lancamentosFiltrados]);
+
+  function selecionarTipo(tipo: FiltroTipo) {
+    setFiltroTipo(tipo);
+    setFiltroCategoria('Todas');
+  }
+
+  const formatarMoeda = (valor: number) =>
+    valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+  const saldoFiltrado = resumoFiltrado.receitas - resumoFiltrado.despesas;
 
   return (
-    <ScrollView
-      style={[styles.scrollView, { backgroundColor: theme.background }]}
-      contentInset={insets}
-      contentContainerStyle={[styles.contentContainer, contentPlatformStyle]}>
-      <ThemedView style={styles.container}>
-        <ThemedView style={styles.titleContainer}>
-          <ThemedText type="subtitle">Explore</ThemedText>
-          <ThemedText style={styles.centerText} themeColor="textSecondary">
-            This starter app includes example{'\n'}code to help you get started.
-          </ThemedText>
+    <SafeAreaView style={styles.container}>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <View style={styles.header}>
+          <Text style={styles.subtitle}>HISTÓRICO COMPLETO</Text>
+          <Text style={styles.title}>Contas e Lançamentos</Text>
+        </View>
 
-          <ExternalLink href="https://docs.expo.dev" asChild>
-            <Pressable style={({ pressed }) => pressed && styles.pressed}>
-              <ThemedView type="backgroundElement" style={styles.linkButton}>
-                <ThemedText type="link">Expo documentation</ThemedText>
-                <SymbolView
-                  tintColor={theme.text}
-                  name={{ ios: 'arrow.up.right.square', android: 'link', web: 'link' }}
-                  size={12}
-                />
-              </ThemedView>
-            </Pressable>
-          </ExternalLink>
-        </ThemedView>
+        <View style={styles.summaryCard}>
+          <View style={styles.summaryCol}>
+            <Text style={styles.summaryLabel}>Receitas</Text>
+            <Text style={styles.incomeText}>
+              {formatarMoeda(resumoFiltrado.receitas)}
+            </Text>
+          </View>
+          <View style={styles.summaryDivider} />
+          <View style={styles.summaryCol}>
+            <Text style={styles.summaryLabel}>Despesas</Text>
+            <Text style={styles.expenseText}>
+              {formatarMoeda(resumoFiltrado.despesas)}
+            </Text>
+          </View>
+          <View style={styles.summaryDivider} />
+          <View style={styles.summaryCol}>
+            <Text style={styles.summaryLabel}>Saldo</Text>
+            <Text
+              style={[
+                styles.summarySaldo,
+                saldoFiltrado >= 0 ? styles.incomeText : styles.expenseText,
+              ]}>
+              {formatarMoeda(saldoFiltrado)}
+            </Text>
+          </View>
+        </View>
 
-        <ThemedView style={styles.sectionsWrapper}>
-          <Collapsible title="File-based routing">
-            <ThemedText type="small">
-              This app has two screens: <ThemedText type="code">src/app/index.tsx</ThemedText> and{' '}
-              <ThemedText type="code">src/app/explore.tsx</ThemedText>
-            </ThemedText>
-            <ThemedText type="small">
-              The layout file in <ThemedText type="code">src/app/_layout.tsx</ThemedText> sets up
-              the tab navigator.
-            </ThemedText>
-            <ExternalLink href="https://docs.expo.dev/router/introduction">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
+        <View style={styles.searchContainer}>
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Buscar por descrição ou categoria..."
+            placeholderTextColor="#829087"
+            value={busca}
+            onChangeText={setBusca}
+          />
+        </View>
 
-          <Collapsible title="Android, iOS, and web support">
-            <ThemedView type="backgroundElement" style={styles.collapsibleContent}>
-              <ThemedText type="small">
-                You can open this project on Android, iOS, and the web. To open the web version,
-                press <ThemedText type="smallBold">w</ThemedText> in the terminal running this
-                project.
-              </ThemedText>
-              <Image
-                source={require('@/assets/images/tutorial-web.png')}
-                style={styles.imageTutorial}
-              />
-            </ThemedView>
-          </Collapsible>
+        <View style={styles.typeRow}>
+          <Pressable
+            style={[
+              styles.typeBtn,
+              filtroTipo === 'todos' && styles.typeBtnActive,
+            ]}
+            onPress={() => selecionarTipo('todos')}>
+            <Text
+              style={[
+                styles.typeBtnText,
+                filtroTipo === 'todos' && styles.typeBtnTextActive,
+              ]}>
+              Todos
+            </Text>
+          </Pressable>
 
-          <Collapsible title="Images">
-            <ThemedText type="small">
-              For static images, you can use the <ThemedText type="code">@2x</ThemedText> and{' '}
-              <ThemedText type="code">@3x</ThemedText> suffixes to provide files for different
-              screen densities.
-            </ThemedText>
-            <Image source={require('@/assets/images/react-logo.png')} style={styles.imageReact} />
-            <ExternalLink href="https://reactnative.dev/docs/images">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
+          <Pressable
+            style={[
+              styles.typeBtn,
+              filtroTipo === 'despesa' && styles.typeBtnExpenseActive,
+            ]}
+            onPress={() => selecionarTipo('despesa')}>
+            <Text
+              style={[
+                styles.typeBtnText,
+                filtroTipo === 'despesa' && styles.typeBtnTextActive,
+              ]}>
+              Gastos
+            </Text>
+          </Pressable>
 
-          <Collapsible title="Light and dark mode components">
-            <ThemedText type="small">
-              This template has light and dark mode support. The{' '}
-              <ThemedText type="code">useColorScheme()</ThemedText> hook lets you inspect what the
-              user&apos;s current color scheme is, and so you can adjust UI colors accordingly.
-            </ThemedText>
-            <ExternalLink href="https://docs.expo.dev/develop/user-interface/color-themes/">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
+          <Pressable
+            style={[
+              styles.typeBtn,
+              filtroTipo === 'receita' && styles.typeBtnIncomeActive,
+            ]}
+            onPress={() => selecionarTipo('receita')}>
+            <Text
+              style={[
+                styles.typeBtnText,
+                filtroTipo === 'receita' && styles.typeBtnTextActive,
+              ]}>
+              Receitas
+            </Text>
+          </Pressable>
+        </View>
 
-          <Collapsible title="Animations">
-            <ThemedText type="small">
-              This template includes an example of an animated component. The{' '}
-              <ThemedText type="code">src/components/ui/collapsible.tsx</ThemedText> component uses
-              the powerful <ThemedText type="code">react-native-reanimated</ThemedText> library to
-              animate opening this hint.
-            </ThemedText>
-          </Collapsible>
-        </ThemedView>
-        {Platform.OS === 'web' && <WebBadge />}
-      </ThemedView>
-    </ScrollView>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.categoryScroll}>
+          {categoriasDisponiveis.map((cat) => {
+            const ativa = filtroCategoria === cat;
+            return (
+              <Pressable
+                key={cat}
+                style={[
+                  styles.categoryChip,
+                  ativa && styles.categoryChipActive,
+                ]}
+                onPress={() => setFiltroCategoria(cat)}>
+                <Text
+                  style={[
+                    styles.categoryChipText,
+                    ativa && styles.categoryChipTextActive,
+                  ]}>
+                  {cat}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        <Text style={styles.countText}>
+          {lancamentosFiltrados.length}{' '}
+          {lancamentosFiltrados.length === 1
+            ? 'lançamento encontrado'
+            : 'lançamentos encontrados'}
+        </Text>
+
+        {lancamentosFiltrados.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyIcon}>🔎</Text>
+            <Text style={styles.emptyTitle}>
+              {carregando ? 'Carregando histórico...' : 'Nenhum lançamento encontrado'}
+            </Text>
+            <Text style={styles.emptyText}>
+              Tente mudar os filtros ou cadastre novos gastos e receitas na tela inicial.
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.listCard}>
+            {lancamentosFiltrados.map((item) => (
+              <View key={item.id} style={styles.itemRow}>
+                <View style={styles.itemInfo}>
+                  <Text style={styles.itemDesc}>{item.descricao}</Text>
+                  <Text style={styles.itemMeta}>
+                    {item.categoria} • {item.data_lancamento}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.itemValor,
+                    item.tipo === 'receita' ? styles.incomeText : styles.expenseText,
+                  ]}>
+                  {item.tipo === 'receita' ? '+' : '-'} {formatarMoeda(item.valor)}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        <View style={styles.footer} />
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollView: {
-    flex: 1,
-  },
-  contentContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-  },
   container: {
-    maxWidth: MaxContentWidth,
-    flexGrow: 1,
+    flex: 1,
+    backgroundColor: '#F5F7F5',
   },
-  titleContainer: {
-    gap: Spacing.three,
-    alignItems: 'center',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.six,
+  header: {
+    paddingHorizontal: 22,
+    paddingTop: 22,
+    paddingBottom: 14,
   },
-  centerText: {
-    textAlign: 'center',
+  subtitle: {
+    color: '#718078',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.5,
   },
-  pressed: {
-    opacity: 0.7,
+  title: {
+    color: '#183D2B',
+    fontSize: 26,
+    fontWeight: '800',
+    marginTop: 5,
   },
-  linkButton: {
+  summaryCard: {
     flexDirection: 'row',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.five,
-    justifyContent: 'center',
-    gap: Spacing.one,
+    backgroundColor: '#FFFFFF',
+    marginHorizontal: 20,
+    borderRadius: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: '#E6ECE7',
     alignItems: 'center',
   },
-  sectionsWrapper: {
-    gap: Spacing.five,
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.three,
-  },
-  collapsibleContent: {
+  summaryCol: {
+    flex: 1,
     alignItems: 'center',
   },
-  imageTutorial: {
-    width: '100%',
-    aspectRatio: 296 / 171,
-    borderRadius: Spacing.three,
-    marginTop: Spacing.two,
+  summaryDivider: {
+    width: 1,
+    height: 32,
+    backgroundColor: '#E6ECE7',
   },
-  imageReact: {
-    width: 100,
-    height: 100,
-    alignSelf: 'center',
+  summaryLabel: {
+    color: '#718078',
+    fontSize: 11,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  summarySaldo: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  searchContainer: {
+    marginHorizontal: 20,
+    marginTop: 16,
+  },
+  searchInput: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DCE5DE',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 14,
+    color: '#183D2B',
+  },
+  typeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginHorizontal: 20,
+    marginTop: 14,
+  },
+  typeBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: '#EEF2EF',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#DCE5DE',
+  },
+  typeBtnActive: {
+    backgroundColor: '#183D2B',
+    borderColor: '#183D2B',
+  },
+  typeBtnExpenseActive: {
+    backgroundColor: '#B42318',
+    borderColor: '#B42318',
+  },
+  typeBtnIncomeActive: {
+    backgroundColor: '#205C3B',
+    borderColor: '#205C3B',
+  },
+  typeBtnText: {
+    color: '#244B34',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  typeBtnTextActive: {
+    color: '#FFFFFF',
+  },
+  categoryScroll: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    gap: 8,
+  },
+  categoryChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DCE5DE',
+  },
+  categoryChipActive: {
+    backgroundColor: '#205C3B',
+    borderColor: '#205C3B',
+  },
+  categoryChipText: {
+    color: '#244B34',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  categoryChipTextActive: {
+    color: '#FFFFFF',
+  },
+  countText: {
+    color: '#718078',
+    fontSize: 12,
+    fontWeight: '700',
+    marginHorizontal: 22,
+    marginTop: 16,
+    marginBottom: 10,
+  },
+  listCard: {
+    backgroundColor: '#FFFFFF',
+    marginHorizontal: 20,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: '#E6ECE7',
+  },
+  itemRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEF2EF',
+  },
+  itemInfo: {
+    flex: 1,
+    paddingRight: 10,
+  },
+  itemDesc: {
+    color: '#183D2B',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  itemMeta: {
+    color: '#78847C',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  itemValor: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  incomeText: {
+    color: '#205C3B',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  expenseText: {
+    color: '#B42318',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  emptyCard: {
+    backgroundColor: '#FFFFFF',
+    marginHorizontal: 20,
+    borderRadius: 16,
+    padding: 25,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E6ECE7',
+  },
+  emptyIcon: {
+    fontSize: 30,
+  },
+  emptyTitle: {
+    color: '#244B34',
+    fontWeight: '800',
+    fontSize: 16,
+    marginTop: 12,
+  },
+  emptyText: {
+    color: '#78847C',
+    textAlign: 'center',
+    fontSize: 13,
+    lineHeight: 20,
+    marginTop: 8,
+  },
+  footer: {
+    height: 30,
   },
 });
