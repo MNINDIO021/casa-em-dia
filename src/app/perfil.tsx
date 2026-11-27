@@ -1,9 +1,12 @@
+import { supabase } from '@/lib/supabase';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
   Image,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,11 +16,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { supabase } from '@/lib/supabase';
-
 export default function PerfilScreen() {
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
   const [fotoUri, setFotoUri] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
 
@@ -27,11 +29,12 @@ export default function PerfilScreen() {
         data: { user },
       } = await supabase.auth.getUser();
 
-      if (user) {
-        setEmail(user.email ?? '');
-        setNome(user.user_metadata?.nome ?? '');
-        setFotoUri(user.user_metadata?.avatar_url ?? null);
-      }
+      if (!user) return;
+
+      setNome(user.user_metadata?.nome ?? '');
+      setEmail(user.email ?? '');
+      setWhatsapp(user.user_metadata?.whatsapp ?? '');
+      setFotoUri(user.user_metadata?.avatar_url ?? null);
     }
 
     carregarPerfil();
@@ -40,10 +43,7 @@ export default function PerfilScreen() {
   async function escolherFoto() {
     const permissao = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissao.granted) {
-      Alert.alert(
-        'Permissão necessária',
-        'Autorize o acesso à galeria para escolher uma foto de perfil.'
-      );
+      Alert.alert('Permissão necessária', 'Autorize o acesso à galeria para trocar a foto.');
       return;
     }
 
@@ -54,14 +54,15 @@ export default function PerfilScreen() {
       quality: 0.7,
     });
 
-    if (!resultado.canceled) {
+    if (!resultado.canceled && resultado.assets[0]?.uri) {
       setFotoUri(resultado.assets[0].uri);
     }
   }
 
-  async function handleSalvar() {
-    if (!nome.trim()) {
-      Alert.alert('Atenção', 'Informe o seu nome.');
+  async function handleSalvarPerfil() {
+    const digitosZap = whatsapp.replace(/\D/g, '');
+    if (whatsapp.trim() && digitosZap.length < 10) {
+      Alert.alert('Atenção', 'Informe o WhatsApp com DDD (ex.: 21999999999).');
       return;
     }
 
@@ -69,6 +70,7 @@ export default function PerfilScreen() {
     const { error } = await supabase.auth.updateUser({
       data: {
         nome: nome.trim(),
+        whatsapp: digitosZap || null,
         avatar_url: fotoUri,
       },
     });
@@ -79,23 +81,12 @@ export default function PerfilScreen() {
       return;
     }
 
-    Alert.alert('Sucesso', 'Seus dados foram atualizados!');
+    Alert.alert('Sucesso', 'Perfil atualizado!');
   }
 
-  function handleSair() {
-    Alert.alert('Sair da conta', 'Deseja mesmo sair do Casa em Dia?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Sair',
-        style: 'destructive',
-        onPress: async () => {
-          const { error } = await supabase.auth.signOut();
-          if (error) {
-            Alert.alert('Erro ao sair', error.message);
-          }
-        },
-      },
-    ]);
+  async function handleSair() {
+    await supabase.auth.signOut();
+    router.replace('/(auth)/login');
   }
 
   const iniciais = nome.trim()
@@ -110,61 +101,75 @@ export default function PerfilScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.topBar}>
-          <Pressable onPress={() => router.back()} style={styles.backButton}>
-            <Text style={styles.backText}>← Voltar</Text>
-          </Pressable>
-          <Text style={styles.topTitle}>Meu Perfil</Text>
-          <View style={{ width: 64 }} />
-        </View>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}>
+          <View style={styles.topBar}>
+            <Pressable onPress={() => router.back()}>
+              <Text style={styles.backText}>← Voltar</Text>
+            </Pressable>
+            <Text style={styles.headerTitle}>Meu Perfil</Text>
+            <View style={{ width: 55 }} />
+          </View>
 
-        <View style={styles.avatarSection}>
-          <Pressable onPress={escolherFoto} style={styles.avatarWrapper}>
-            {fotoUri ? (
-              <Image source={{ uri: fotoUri }} style={styles.avatarImage} />
-            ) : (
-              <View style={styles.avatarPlaceholder}>
+          <View style={styles.avatarSection}>
+            <Pressable style={styles.avatar} onPress={escolherFoto}>
+              {fotoUri ? (
+                <Image source={{ uri: fotoUri }} style={styles.avatarImage} />
+              ) : (
                 <Text style={styles.avatarText}>{iniciais}</Text>
-              </View>
-            )}
+              )}
+            </Pressable>
+            <Pressable onPress={escolherFoto}>
+              <Text style={styles.changePhotoText}>Alterar foto</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.card}>
+            <Text style={styles.label}>Nome</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Seu nome"
+              placeholderTextColor="#829087"
+              value={nome}
+              onChangeText={setNome}
+            />
+
+            <Text style={styles.label}>E-mail</Text>
+            <TextInput
+              style={[styles.input, styles.inputDisabled]}
+              value={email}
+              editable={false}
+            />
+
+            <Text style={styles.label}>WhatsApp com DDD (recuperação)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="21999999999"
+              placeholderTextColor="#829087"
+              keyboardType="phone-pad"
+              value={whatsapp}
+              onChangeText={setWhatsapp}
+            />
+
+            <Pressable
+              style={[styles.saveBtn, salvando && styles.buttonDisabled]}
+              onPress={handleSalvarPerfil}
+              disabled={salvando}>
+              <Text style={styles.saveBtnText}>
+                {salvando ? 'Salvando...' : 'Salvar alterações'}
+              </Text>
+            </Pressable>
+          </View>
+
+          <Pressable style={styles.logoutBtn} onPress={handleSair}>
+            <Text style={styles.logoutText}>Sair da conta</Text>
           </Pressable>
-          <Pressable onPress={escolherFoto}>
-            <Text style={styles.changePhotoText}>Alterar foto de perfil</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.form}>
-          <Text style={styles.label}>Nome</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Seu nome"
-            placeholderTextColor="#829087"
-            value={nome}
-            onChangeText={setNome}
-          />
-
-          <Text style={styles.label}>E-mail</Text>
-          <TextInput
-            style={[styles.input, styles.inputDisabled]}
-            value={email}
-            editable={false}
-          />
-
-          <Pressable
-            style={[styles.saveButton, salvando && styles.buttonDisabled]}
-            onPress={handleSalvar}
-            disabled={salvando}>
-            <Text style={styles.saveButtonText}>
-              {salvando ? 'Salvando...' : 'Salvar alterações'}
-            </Text>
-          </Pressable>
-        </View>
-
-        <Pressable style={styles.logoutButton} onPress={handleSair}>
-          <Text style={styles.logoutText}>Sair da conta</Text>
-        </Pressable>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -174,8 +179,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F5F7F5',
   },
+  flex: {
+    flex: 1,
+  },
   content: {
     padding: 20,
+    paddingBottom: 40,
   },
   topBar: {
     flexDirection: 'row',
@@ -183,16 +192,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 24,
   },
-  backButton: {
-    paddingVertical: 6,
-    paddingRight: 10,
-  },
   backText: {
     color: '#205C3B',
     fontSize: 15,
     fontWeight: '700',
   },
-  topTitle: {
+  headerTitle: {
     color: '#183D2B',
     fontSize: 18,
     fontWeight: '800',
@@ -201,10 +206,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 24,
   },
-  avatarWrapper: {
+  avatar: {
     width: 96,
     height: 96,
     borderRadius: 48,
+    backgroundColor: '#DCEBE0',
+    alignItems: 'center',
+    justifyContent: 'center',
     overflow: 'hidden',
     borderWidth: 2,
     borderColor: '#205C3B',
@@ -212,12 +220,6 @@ const styles = StyleSheet.create({
   avatarImage: {
     width: '100%',
     height: '100%',
-  },
-  avatarPlaceholder: {
-    flex: 1,
-    backgroundColor: '#DCEBE0',
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   avatarText: {
     color: '#23613D',
@@ -228,12 +230,12 @@ const styles = StyleSheet.create({
     color: '#205C3B',
     fontSize: 14,
     fontWeight: '700',
-    marginTop: 12,
+    marginTop: 10,
   },
-  form: {
+  card: {
     backgroundColor: '#FFFFFF',
+    borderRadius: 20,
     padding: 20,
-    borderRadius: 16,
     borderWidth: 1,
     borderColor: '#E6ECE7',
   },
@@ -241,8 +243,8 @@ const styles = StyleSheet.create({
     color: '#244B34',
     fontSize: 13,
     fontWeight: '700',
+    marginTop: 10,
     marginBottom: 6,
-    marginTop: 12,
   },
   input: {
     backgroundColor: '#F5F7F5',
@@ -257,28 +259,26 @@ const styles = StyleSheet.create({
   inputDisabled: {
     opacity: 0.65,
   },
-  saveButton: {
+  saveBtn: {
     backgroundColor: '#205C3B',
     borderRadius: 12,
-    paddingVertical: 14,
+    paddingVertical: 15,
     alignItems: 'center',
     marginTop: 22,
   },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  saveButtonText: {
+  saveBtnText: {
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700',
   },
-  logoutButton: {
+  buttonDisabled: {
+    opacity: 0.6,
+  },
+  logoutBtn: {
     marginTop: 20,
-    backgroundColor: '#FDECEC',
-    borderWidth: 1,
-    borderColor: '#F7C6C6',
-    borderRadius: 12,
     paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: '#FCE8E6',
     alignItems: 'center',
   },
   logoutText: {

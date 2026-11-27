@@ -1,111 +1,156 @@
+import { supabase } from '@/lib/supabase';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-import { supabase } from '@/lib/supabase';
 
 export default function CadastroScreen() {
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
   const [senha, setSenha] = useState('');
+  const [mostrarSenha, setMostrarSenha] = useState(false);
   const [carregando, setCarregando] = useState(false);
 
   async function handleCadastro() {
-    if (!nome.trim() || !email.trim() || !senha.trim()) {
+    if (!nome.trim() || !email.trim() || !senha) {
       Alert.alert('Atenção', 'Preencha nome, e-mail e senha.');
       return;
     }
 
     if (senha.length < 6) {
-      Alert.alert('Atenção', 'A senha precisa ter pelo menos 6 caracteres.');
+      Alert.alert('Atenção', 'A senha deve ter pelo menos 6 caracteres.');
+      return;
+    }
+
+    const digitosZap = whatsapp.replace(/\D/g, '');
+    if (whatsapp.trim() && digitosZap.length < 10) {
+      Alert.alert('Atenção', 'Informe o WhatsApp com DDD (ex.: 21999999999).');
       return;
     }
 
     setCarregando(true);
-    const { data, error } = await supabase.auth.signUp({
+    const { error } = await supabase.auth.signUp({
       email: email.trim(),
       password: senha,
       options: {
         data: {
           nome: nome.trim(),
+          whatsapp: digitosZap || null,
         },
       },
     });
     setCarregando(false);
 
     if (error) {
-      Alert.alert('Erro ao cadastrar', error.message);
+      Alert.alert('Erro ao criar conta', error.message);
       return;
     }
 
-    if (data.session) {
-      Alert.alert('Bem-vindo!', 'Sua conta foi criada com sucesso.');
-    } else {
-      Alert.alert(
-        'Conta criada!',
-        'Verifique seu e-mail para confirmar o cadastro e depois faça login.'
-      );
-      router.replace('/(auth)/login');
-    }
+    Alert.alert(
+      'Conta criada',
+      'Seu cadastro foi realizado com sucesso! Agora você já pode entrar.',
+      [{ text: 'OK', onPress: () => router.replace('/(auth)/login') }]
+    );
   }
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.content}>
-        <Text style={styles.subtitle}>NOVA CONTA</Text>
-        <Text style={styles.title}>Criar conta 🏡</Text>
-        <Text style={styles.description}>
-          Preencha seus dados para começar a organizar as finanças da casa.
-        </Text>
-
-        <View style={styles.form}>
-          <Text style={styles.label}>Nome</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Seu nome"
-            placeholderTextColor="#829087"
-            value={nome}
-            onChangeText={setNome}
-          />
-
-          <Text style={styles.label}>E-mail</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="seu@email.com"
-            placeholderTextColor="#829087"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            value={email}
-            onChangeText={setEmail}
-          />
-
-          <Text style={styles.label}>Senha</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Mínimo 6 caracteres"
-            placeholderTextColor="#829087"
-            secureTextEntry
-            value={senha}
-            onChangeText={setSenha}
-          />
-
-          <Pressable
-            style={[styles.button, carregando && styles.buttonDisabled]}
-            onPress={handleCadastro}
-            disabled={carregando}>
-            <Text style={styles.buttonText}>
-              {carregando ? 'Cadastrando...' : 'Cadastrar'}
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}>
+          <View style={styles.header}>
+            <Text style={styles.subtitle}>NOVO CADASTRO</Text>
+            <Text style={styles.title}>Criar conta 🏡</Text>
+            <Text style={styles.description}>
+              Cadastre seus dados para organizar as finanças da casa.
             </Text>
-          </Pressable>
+          </View>
 
-          <Pressable
-            style={styles.linkButton}
-            onPress={() => router.replace('/(auth)/login')}>
-            <Text style={styles.linkText}>Já tem conta? Entrar</Text>
-          </Pressable>
-        </View>
-      </View>
+          <View style={styles.card}>
+            <Text style={styles.label}>Nome completo</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Seu nome"
+              placeholderTextColor="#829087"
+              value={nome}
+              onChangeText={setNome}
+            />
+
+            <Text style={styles.label}>E-mail</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="seu@email.com"
+              placeholderTextColor="#829087"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              value={email}
+              onChangeText={setEmail}
+            />
+
+            <Text style={styles.label}>WhatsApp com DDD (recuperação)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="21999999999"
+              placeholderTextColor="#829087"
+              keyboardType="phone-pad"
+              value={whatsapp}
+              onChangeText={setWhatsapp}
+            />
+
+            <Text style={styles.label}>Senha</Text>
+            <View style={styles.passwordContainer}>
+              <TextInput
+                style={styles.passwordInput}
+                placeholder="Mínimo 6 caracteres"
+                placeholderTextColor="#829087"
+                secureTextEntry={!mostrarSenha}
+                autoCapitalize="none"
+                value={senha}
+                onChangeText={setSenha}
+              />
+              <Pressable
+                style={styles.toggleButton}
+                onPress={() => setMostrarSenha((prev) => !prev)}>
+                <Text style={styles.toggleText}>
+                  {mostrarSenha ? 'Ocultar' : 'Mostrar'}
+                </Text>
+              </Pressable>
+            </View>
+
+            <Pressable
+              style={[styles.button, carregando && styles.buttonDisabled]}
+              onPress={handleCadastro}
+              disabled={carregando}>
+              <Text style={styles.buttonText}>
+                {carregando ? 'Criando conta...' : 'Criar conta'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              style={styles.loginLink}
+              onPress={() => router.back()}>
+              <Text style={styles.loginText}>
+                Já tem conta? <Text style={styles.loginTextBold}>Entrar</Text>
+              </Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -115,10 +160,17 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F5F7F5',
   },
-  content: {
+  flex: {
     flex: 1,
+  },
+  content: {
+    flexGrow: 1,
     justifyContent: 'center',
-    padding: 24,
+    paddingHorizontal: 22,
+    paddingVertical: 24,
+  },
+  header: {
+    marginBottom: 24,
   },
   subtitle: {
     color: '#718078',
@@ -133,15 +185,15 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   description: {
-    color: '#78847C',
+    color: '#637269',
     fontSize: 14,
     marginTop: 8,
-    marginBottom: 28,
+    lineHeight: 20,
   },
-  form: {
+  card: {
     backgroundColor: '#FFFFFF',
+    borderRadius: 20,
     padding: 20,
-    borderRadius: 16,
     borderWidth: 1,
     borderColor: '#E6ECE7',
   },
@@ -149,8 +201,8 @@ const styles = StyleSheet.create({
     color: '#244B34',
     fontSize: 13,
     fontWeight: '700',
+    marginTop: 10,
     marginBottom: 6,
-    marginTop: 12,
   },
   input: {
     backgroundColor: '#F5F7F5',
@@ -162,10 +214,34 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#183D2B',
   },
+  passwordContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F5F7F5',
+    borderWidth: 1,
+    borderColor: '#DCE5DE',
+    borderRadius: 12,
+  },
+  passwordInput: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: '#183D2B',
+  },
+  toggleButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  toggleText: {
+    color: '#205C3B',
+    fontSize: 13,
+    fontWeight: '700',
+  },
   button: {
     backgroundColor: '#205C3B',
     borderRadius: 12,
-    paddingVertical: 14,
+    paddingVertical: 15,
     alignItems: 'center',
     marginTop: 22,
   },
@@ -174,16 +250,19 @@ const styles = StyleSheet.create({
   },
   buttonText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
   },
-  linkButton: {
+  loginLink: {
     alignItems: 'center',
-    marginTop: 16,
+    marginTop: 18,
   },
-  linkText: {
-    color: '#205C3B',
+  loginText: {
+    color: '#637269',
     fontSize: 14,
+  },
+  loginTextBold: {
+    color: '#205C3B',
     fontWeight: '700',
   },
 });

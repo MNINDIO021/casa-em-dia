@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -13,11 +14,17 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+type CanalRecuperacao = 'email' | 'sms' | 'whatsapp';
+
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [carregando, setCarregando] = useState(false);
+
+  const [modalRecuperacao, setModalRecuperacao] = useState(false);
+  const [canal, setCanal] = useState<CanalRecuperacao>('email');
+  const [telefone, setTelefone] = useState('');
   const [enviandoRecuperacao, setEnviandoRecuperacao] = useState(false);
 
   async function handleLogin() {
@@ -41,27 +48,67 @@ export default function LoginScreen() {
     router.replace('/(app)');
   }
 
-  async function handleEsqueciSenha() {
-    if (!email.trim()) {
+  function formatarTelefoneE164(numero: string) {
+    const digitos = numero.replace(/\D/g, '');
+    if (digitos.startsWith('55') && digitos.length >= 12) {
+      return `+${digitos}`;
+    }
+    return `+55${digitos}`;
+  }
+
+  async function handleEnviarRecuperacao() {
+    if (canal === 'email') {
+      if (!email.trim()) {
+        Alert.alert('Atenção', 'Informe o e-mail da sua conta.');
+        return;
+      }
+
+      setEnviandoRecuperacao(true);
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
+      setEnviandoRecuperacao(false);
+
+      if (error) {
+        Alert.alert('Erro ao enviar e-mail', error.message);
+        return;
+      }
+
+      setModalRecuperacao(false);
       Alert.alert(
-        'Informe seu e-mail',
-        'Digite o e-mail da sua conta no campo acima e toque em "Esqueci minha senha" novamente.'
+        'E-mail enviado',
+        'Se este e-mail estiver cadastrado, você receberá um link para redefinir sua senha. Verifique também o spam.'
       );
       return;
     }
 
-    setEnviandoRecuperacao(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
-    setEnviandoRecuperacao(false);
-
-    if (error) {
-      Alert.alert('Erro ao enviar e-mail', error.message);
+    const digitos = telefone.replace(/\D/g, '');
+    if (digitos.length < 10) {
+      Alert.alert('Atenção', 'Informe o número com DDD (ex.: 21999999999).');
       return;
     }
 
+    const phoneE164 = formatarTelefoneE164(telefone);
+
+    setEnviandoRecuperacao(true);
+    const { error } = await supabase.auth.signInWithOtp({
+      phone: phoneE164,
+      options: {
+        channel: canal,
+      },
+    });
+    setEnviandoRecuperacao(false);
+
+    if (error) {
+      Alert.alert(
+        'Configuração pendente',
+        `${error.message}\n\nPara enviar por ${canal === 'whatsapp' ? 'WhatsApp' : 'SMS'}, ative o provedor Phone/Twilio no painel do Supabase.`
+      );
+      return;
+    }
+
+    setModalRecuperacao(false);
     Alert.alert(
-      'E-mail enviado',
-      'Se este e-mail estiver cadastrado, você receberá um link para redefinir sua senha. Verifique também a caixa de spam.'
+      'Código enviado',
+      `Enviamos um código de recuperação para o seu ${canal === 'whatsapp' ? 'WhatsApp' : 'SMS'}.`
     );
   }
 
@@ -113,11 +160,8 @@ export default function LoginScreen() {
 
           <Pressable
             style={styles.forgotButton}
-            onPress={handleEsqueciSenha}
-            disabled={enviandoRecuperacao}>
-            <Text style={styles.forgotText}>
-              {enviandoRecuperacao ? 'Enviando e-mail...' : 'Esqueci minha senha'}
-            </Text>
+            onPress={() => setModalRecuperacao(true)}>
+            <Text style={styles.forgotText}>Esqueci minha senha</Text>
           </Pressable>
 
           <Pressable
@@ -138,6 +182,115 @@ export default function LoginScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+
+      <Modal visible={modalRecuperacao} transparent animationType="slide">
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Recuperar acesso</Text>
+            <Text style={styles.modalSubtitle}>
+              Escolha por onde deseja receber a recuperação:
+            </Text>
+
+            <View style={styles.channelRow}>
+              <Pressable
+                style={[
+                  styles.channelBtn,
+                  canal === 'email' && styles.channelBtnActive,
+                ]}
+                onPress={() => setCanal('email')}>
+                <Text
+                  style={[
+                    styles.channelText,
+                    canal === 'email' && styles.channelTextActive,
+                  ]}>
+                  E-mail
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={[
+                  styles.channelBtn,
+                  canal === 'sms' && styles.channelBtnActive,
+                ]}
+                onPress={() => setCanal('sms')}>
+                <Text
+                  style={[
+                    styles.channelText,
+                    canal === 'sms' && styles.channelTextActive,
+                  ]}>
+                  SMS
+                </Text>
+              </Pressable>
+
+              <Pressable
+                style={[
+                  styles.channelBtn,
+                  canal === 'whatsapp' && styles.channelBtnActive,
+                ]}
+                onPress={() => setCanal('whatsapp')}>
+                <Text
+                  style={[
+                    styles.channelText,
+                    canal === 'whatsapp' && styles.channelTextActive,
+                  ]}>
+                  WhatsApp
+                </Text>
+              </Pressable>
+            </View>
+
+            {canal === 'email' ? (
+              <>
+                <Text style={styles.label}>Seu e-mail cadastrado</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="seu@email.com"
+                  placeholderTextColor="#829087"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  value={email}
+                  onChangeText={setEmail}
+                />
+              </>
+            ) : (
+              <>
+                <Text style={styles.label}>
+                  {canal === 'whatsapp' ? 'Seu WhatsApp (com DDD)' : 'Seu celular (com DDD)'}
+                </Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="21999999999"
+                  placeholderTextColor="#829087"
+                  keyboardType="phone-pad"
+                  value={telefone}
+                  onChangeText={setTelefone}
+                />
+              </>
+            )}
+
+            <View style={styles.modalActions}>
+              <Pressable
+                style={styles.cancelBtn}
+                onPress={() => setModalRecuperacao(false)}
+                disabled={enviandoRecuperacao}>
+                <Text style={styles.cancelBtnText}>Cancelar</Text>
+              </Pressable>
+              <Pressable
+                style={[
+                  styles.saveBtn,
+                  enviandoRecuperacao && styles.buttonDisabled,
+                ]}
+                onPress={handleEnviarRecuperacao}
+                disabled={enviandoRecuperacao}>
+                <Text style={styles.saveBtnText}>
+                  {enviandoRecuperacao ? 'Enviando...' : 'Enviar'}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -257,5 +410,82 @@ const styles = StyleSheet.create({
   registerTextBold: {
     color: '#205C3B',
     fontWeight: '700',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    padding: 22,
+  },
+  modalTitle: {
+    color: '#183D2B',
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  modalSubtitle: {
+    color: '#637269',
+    fontSize: 13,
+    marginTop: 4,
+    marginBottom: 14,
+  },
+  channelRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 8,
+  },
+  channelBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: '#EEF2EF',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#DCE5DE',
+  },
+  channelBtnActive: {
+    backgroundColor: '#205C3B',
+    borderColor: '#205C3B',
+  },
+  channelText: {
+    color: '#244B34',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  channelTextActive: {
+    color: '#FFFFFF',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 22,
+  },
+  cancelBtn: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: '#EEF2EF',
+    alignItems: 'center',
+  },
+  cancelBtnText: {
+    color: '#244B34',
+    fontWeight: '700',
+    fontSize: 15,
+  },
+  saveBtn: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: '#205C3B',
+    alignItems: 'center',
+  },
+  saveBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 15,
   },
 });
