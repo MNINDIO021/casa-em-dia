@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { DashboardCharts } from '@/components/DashboardCharts';
 import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import {
@@ -53,6 +54,7 @@ export default function HomeScreen() {
   const [totalDespesas, setTotalDespesas] = useState(0);
   const [lancamentos, setLancamentos] = useState<LancamentoItem[]>([]);
   const [carregandoDados, setCarregandoDados] = useState(false);
+  const [erroCarregamento, setErroCarregamento] = useState<string | null>(null);
 
   const [modalAberto, setModalAberto] = useState(false);
   const [tipoAtual, setTipoAtual] = useState<TipoLancamento>('despesa');
@@ -62,7 +64,6 @@ export default function HomeScreen() {
   const [categoria, setCategoria] = useState('Mercado');
   const [valorTexto, setValorTexto] = useState('');
   const [salvando, setSalvando] = useState(false);
-
   const carregarResumo = useCallback(async () => {
     setCarregandoDados(true);
 
@@ -78,7 +79,10 @@ export default function HomeScreen() {
     setNome(user.user_metadata?.nome ?? '');
     setFotoUri(user.user_metadata?.avatar_url ?? null);
 
-    const [{ data: receitasData }, { data: despesasData }] = await Promise.all([
+    const [
+  { data: receitasData, error: erroReceitas },
+  { data: despesasData, error: erroDespesas },
+] = await Promise.all([
       supabase
         .from('receitas')
         .select('id, descricao, categoria, valor, data_lancamento')
@@ -90,7 +94,7 @@ export default function HomeScreen() {
         .eq('user_id', user.id)
         .order('data_lancamento', { ascending: false }),
     ]);
-
+setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
     const somaReceitas = (receitasData ?? []).reduce(
       (acc, item) => acc + Number(item.valor || 0),
       0
