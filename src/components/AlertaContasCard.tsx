@@ -7,6 +7,7 @@ type ContaAlerta = {
   descricao: string;
   valor: number;
   data_vencimento: string;
+  diasRestantes: number;
 };
 
 type Props = {
@@ -15,10 +16,10 @@ type Props = {
 };
 
 function formatarMoeda(valor: number) {
-  return valor.toLocaleString('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  });
+  return `$ ${valor.toLocaleString('pt-BR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
 function formatarDataBr(dataIso: string) {
@@ -39,6 +40,16 @@ function diferencaDias(dataIso: string): number {
   const umDiaMs = 1000 * 60 * 60 * 24;
 
   return Math.round((alvo.getTime() - inicioHoje.getTime()) / umDiaMs);
+}
+
+function textoPrazo(dias: number) {
+  if (dias < 0) {
+    const atraso = Math.abs(dias);
+    return atraso === 1 ? 'Venceu ontem' : `Venceu há ${atraso} dias`;
+  }
+  if (dias === 0) return 'Vence hoje';
+  if (dias === 1) return 'Vence amanhã';
+  return `Vence em ${dias} dias`;
 }
 
 export function AlertaContasCard({
@@ -77,11 +88,12 @@ export function AlertaContasCard({
 
     for (const item of data) {
       const dias = diferencaDias(item.data_vencimento);
-      const contaFormatada = {
+      const contaFormatada: ContaAlerta = {
         id: item.id,
         descricao: item.descricao,
         valor: Number(item.valor || 0),
         data_vencimento: item.data_vencimento,
+        diasRestantes: dias,
       };
 
       if (dias < 0) {
@@ -99,94 +111,217 @@ export function AlertaContasCard({
     carregarAlertas();
   }, [carregarAlertas, gatilhoAtualizacao]);
 
-  const totalAlertas = vencidas.length + proximas.length;
-  if (totalAlertas === 0) {
+  const todas = [...vencidas, ...proximas];
+  if (todas.length === 0) {
     return null;
   }
 
   const temVencida = vencidas.length > 0;
-  const destaque = vencidas[0] ?? proximas[0];
-  const somaTotal = [...vencidas, ...proximas].reduce(
-    (acc, c) => acc + c.valor,
-    0
-  );
+  const somaTotal = todas.reduce((acc, c) => acc + c.valor, 0);
+  const visiveis = todas.slice(0, 3);
 
   return (
-    <Pressable
-      style={[
-        styles.card,
-        temVencida ? styles.cardVencida : styles.cardProxima,
-      ]}
-      onPress={onAbrirPlanejamento}>
-      <View style={styles.topo}>
-        <Text
-          style={[
-            styles.badge,
-            temVencida ? styles.badgeVencida : styles.badgeProxima,
-          ]}>
-          {temVencida
-            ? `${vencidas.length} conta(s) vencida(s)`
-            : `${proximas.length} vencendo em até 7 dias`}
-        </Text>
-        <Text style={styles.acao}>Ver contas →</Text>
-      </View>
-
-      <Text style={styles.titulo} numberOfLines={1}>
-        {destaque.descricao} • {formatarDataBr(destaque.data_vencimento)}
+    <View style={styles.container}>
+      <Text style={styles.sectionTitle}>
+        {temVencida ? 'Contas vencidas' : 'Próximos vencimentos'}
       </Text>
 
-      <Text style={styles.resumo}>
-        Total em alerta: {formatarMoeda(somaTotal)}
-      </Text>
-    </Pressable>
+      <Pressable style={styles.card} onPress={onAbrirPlanejamento}>
+        <View style={styles.header}>
+          <Text style={styles.subtitle}>
+            {temVencida
+              ? `${vencidas.length} vencida(s) • ${proximas.length} próxima(s)`
+              : `${proximas.length} conta(s) nos próximos 7 dias`}
+          </Text>
+
+          <View
+            style={[
+              styles.badge,
+              temVencida ? styles.badgeVencida : styles.badgeProxima,
+            ]}>
+            <Text
+              style={[
+                styles.badgeText,
+                temVencida ? styles.badgeTextVencida : styles.badgeTextProxima,
+              ]}>
+              {temVencida ? 'Atenção' : 'Em breve'}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.lista}>
+          {visiveis.map((conta) => {
+            const atrasada = conta.diasRestantes < 0;
+            return (
+              <View key={conta.id} style={styles.linhaConta}>
+                <View
+                  style={[
+                    styles.indicador,
+                    atrasada
+                      ? styles.indicadorVencida
+                      : styles.indicadorProxima,
+                  ]}
+                />
+                <View style={styles.contaInfo}>
+                  <Text style={styles.contaDesc} numberOfLines={1}>
+                    {conta.descricao}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.contaPrazo,
+                      atrasada && styles.contaPrazoVencida,
+                    ]}>
+                    {textoPrazo(conta.diasRestantes)} •{' '}
+                    {formatarDataBr(conta.data_vencimento)}
+                  </Text>
+                </View>
+                <Text style={styles.contaValor}>
+                  {formatarMoeda(conta.valor)}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+
+        <View style={styles.footer}>
+          <Text style={styles.totalLabel}>
+            Total pendente:{' '}
+            <Text style={styles.totalValor}>{formatarMoeda(somaTotal)}</Text>
+          </Text>
+          <Text style={styles.acao}>Ver tudo →</Text>
+        </View>
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    marginTop: 22,
+    marginBottom: 8,
+    marginHorizontal: 20,
+  },
+  sectionTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: '#183D2B',
+    marginBottom: 10,
+  },
   card: {
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 14,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 16,
     borderWidth: 1,
+    borderColor: '#E6ECE7',
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
-  cardVencida: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FCA5A5',
-  },
-  cardProxima: {
-    backgroundColor: '#FFFBEB',
-    borderColor: '#FCD34D',
-  },
-  topo: {
+  header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 12,
+    gap: 10,
   },
-  badge: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  badgeVencida: {
-    color: '#B91C1C',
-  },
-  badgeProxima: {
-    color: '#B45309',
-  },
-  acao: {
+  subtitle: {
+    flex: 1,
     fontSize: 12,
     fontWeight: '700',
+    color: '#4B5563',
+  },
+  badge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  badgeVencida: {
+    backgroundColor: '#FEE2E2',
+  },
+  badgeProxima: {
+    backgroundColor: '#FEF3C7',
+  },
+  badgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  badgeTextVencida: {
+    color: '#B91C1C',
+  },
+  badgeTextProxima: {
+    color: '#B45309',
+  },
+  lista: {
+    gap: 10,
+    marginBottom: 12,
+  },
+  linhaConta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F9FBF9',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: '#EEF2EF',
+  },
+  indicador: {
+    width: 4,
+    height: 28,
+    borderRadius: 4,
+    marginRight: 10,
+  },
+  indicadorVencida: {
+    backgroundColor: '#DC2626',
+  },
+  indicadorProxima: {
+    backgroundColor: '#D97706',
+  },
+  contaInfo: {
+    flex: 1,
+    paddingRight: 8,
+  },
+  contaDesc: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  contaPrazo: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  contaPrazoVencida: {
+    color: '#B91C1C',
+  },
+  contaValor: {
+    fontSize: 13,
+    fontWeight: '800',
     color: '#183D2B',
   },
-  titulo: {
-    fontSize: 14,
+  footer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#EEF2EF',
+  },
+  totalLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#4B5563',
+  },
+  totalValor: {
     fontWeight: '800',
     color: '#111827',
   },
-  resumo: {
+  acao: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#374151',
-    marginTop: 4,
+    fontWeight: '800',
+    color: '#183D2B',
   },
 });
