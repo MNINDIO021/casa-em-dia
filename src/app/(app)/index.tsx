@@ -348,8 +348,7 @@ export default function HomeScreen() {
             <Text style={styles.greeting}>CONTROLE DA CASA</Text>
             <Text style={styles.title}>Casa em Dia 🏡</Text>
           </View>
-          <Pressable style={styles.avatar} onPress={() => router.push('/(app)/perfil')}>
-            {fotoUri ? (
+<Pressable style={styles.avatar} onPress={() => router.push('/perfil')}>            {fotoUri ? (
               <Image
                 source={{ uri: fotoUri }}
                 style={styles.avatarImage}
