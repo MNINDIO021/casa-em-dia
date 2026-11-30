@@ -117,15 +117,15 @@ export default function LoginScreen() {
       <KeyboardAvoidingView
         style={styles.content}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <View style={styles.header}>
-          <Text style={styles.subtitle}>CONTROLE DA CASA</Text>
-          <Text style={styles.title}>Casa em Dia 🏡</Text>
-          <Text style={styles.description}>
-            Entre com sua conta para acompanhar as finanças da família.
-          </Text>
-        </View>
-
         <View style={styles.card}>
+          <View style={styles.header}>
+            <Text style={styles.subtitle}>CONTROLE DA CASA</Text>
+            <Text style={styles.title}>Casa em Dia 🏡</Text>
+            <Text style={styles.description}>
+              Entre com sua conta para acompanhar as finanças da família.
+            </Text>
+          </View>
+
           <Text style={styles.label}>E-mail</Text>
           <TextInput
             style={styles.input}
