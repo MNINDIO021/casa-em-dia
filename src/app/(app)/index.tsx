@@ -348,16 +348,23 @@ export default function HomeScreen() {
             <Text style={styles.greeting}>CONTROLE DA CASA</Text>
             <Text style={styles.title}>Casa em Dia 🏡</Text>
           </View>
-<Pressable style={styles.avatar} onPress={() => router.push('/perfil')}>            {fotoUri ? (
-              <Image
-                source={{ uri: fotoUri }}
-                style={styles.avatarImage}
-                onError={() => setFotoUri(null)}
-              />
-            ) : (
-              <Text style={styles.avatarText}>{iniciais}</Text>
-            )}
-          </Pressable>
+<Pressable
+  style={({ pressed }) => [
+    styles.avatar,
+    Platform.OS === 'web' && ({ cursor: 'pointer' } as any),
+    pressed && { opacity: 0.7 },
+  ]}
+  onPress={() => router.push('/perfil')}>
+  {fotoUri ? (
+    <Image
+      source={{ uri: fotoUri }}
+      style={styles.avatarImage}
+      onError={() => setFotoUri(null)}
+    />
+  ) : (
+    <Text style={styles.avatarText}>{iniciais}</Text>
+  )}
+</Pressable>
         </View>
 
         <View style={styles.balanceCard}>
