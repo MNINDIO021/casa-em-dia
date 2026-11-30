@@ -34,16 +34,30 @@ export default function PerfilScreen() {
       setNome(user.user_metadata?.nome ?? '');
       setEmail(user.email ?? '');
       setWhatsapp(user.user_metadata?.whatsapp ?? '');
-      setFotoUri(user.user_metadata?.avatar_url ?? null);
+
+      const avatarSalvo = user.user_metadata?.avatar_url ?? null;
+      const fotoValida =
+        Platform.OS === 'web' && avatarSalvo?.startsWith('file://')
+          ? null
+          : avatarSalvo;
+      setFotoUri(fotoValida);
     }
 
     carregarPerfil();
   }, []);
 
+  function mostrarAviso(titulo: string, mensagem: string) {
+    if (Platform.OS === 'web') {
+      window.alert(`${titulo}: ${mensagem}`);
+    } else {
+      Alert.alert(titulo, mensagem);
+    }
+  }
+
   async function escolherFoto() {
     const permissao = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissao.granted) {
-      Alert.alert('Permissão necessária', 'Autorize o acesso à galeria para trocar a foto.');
+      mostrarAviso('Permissão necessária', 'Autorize o acesso à galeria para trocar a foto.');
       return;
     }
 
@@ -59,34 +73,92 @@ export default function PerfilScreen() {
     }
   }
 
+  async function subirAvatarParaSupabase(uriLocal: string, userId: string): Promise<string> {
+    if (uriLocal.startsWith('http://') || uriLocal.startsWith('https://')) {
+      return uriLocal;
+    }
+
+    const resposta = await fetch(uriLocal);
+    const arrayBuffer = await resposta.arrayBuffer();
+    const caminhoArquivo = `${userId}/avatar.jpg`;
+
+    const { error: erroUpload } = await supabase.storage
+      .from('avatars')
+      .upload(caminhoArquivo, arrayBuffer, {
+        contentType: 'image/jpeg',
+        upsert: true,
+      });
+
+    if (erroUpload) {
+      throw erroUpload;
+    }
+
+    const { data } = supabase.storage
+      .from('avatars')
+      .getPublicUrl(caminhoArquivo);
+
+    return `${data.publicUrl}?t=${Date.now()}`;
+  }
+
   async function handleSalvarPerfil() {
     const digitosZap = whatsapp.replace(/\D/g, '');
     if (whatsapp.trim() && digitosZap.length < 10) {
-      Alert.alert('Atenção', 'Informe o WhatsApp com DDD (ex.: 21999999999).');
+      mostrarAviso('Atenção', 'Informe o WhatsApp com DDD (ex.: 21999999999).');
       return;
     }
 
     setSalvando(true);
-    const { error } = await supabase.auth.updateUser({
-      data: {
-        nome: nome.trim(),
-        whatsapp: digitosZap || null,
-        avatar_url: fotoUri,
-      },
-    });
-    setSalvando(false);
 
-    if (error) {
-      Alert.alert('Erro ao salvar', error.message);
-      return;
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user) {
+        mostrarAviso('Erro', 'Sessão expirada. Entre novamente.');
+        return;
+      }
+
+      let urlAvatarFinal = fotoUri;
+      if (fotoUri && !fotoUri.startsWith('http')) {
+        urlAvatarFinal = await subirAvatarParaSupabase(fotoUri, user.id);
+        setFotoUri(urlAvatarFinal);
+      }
+
+      const { error } = await supabase.auth.updateUser({
+        data: {
+          nome: nome.trim(),
+          whatsapp: digitosZap || null,
+          avatar_url: urlAvatarFinal,
+        },
+      });
+
+      if (error) {
+        mostrarAviso('Erro ao salvar', error.message);
+        return;
+      }
+
+      mostrarAviso('Sucesso', 'Perfil atualizado!');
+    } catch (err: unknown) {
+      const mensagem =
+        err instanceof Error ? err.message : 'Não foi possível enviar a imagem.';
+      mostrarAviso('Erro ao enviar foto', mensagem);
+    } finally {
+      setSalvando(false);
     }
-
-    Alert.alert('Sucesso', 'Perfil atualizado!');
   }
 
   async function handleSair() {
     await supabase.auth.signOut();
     router.replace('/(auth)/login');
+  }
+
+  function handleVoltar() {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(app)');
+    }
   }
 
   const iniciais = nome.trim()
@@ -108,7 +180,7 @@ export default function PerfilScreen() {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}>
           <View style={styles.topBar}>
-            <Pressable onPress={() => router.back()}>
+            <Pressable onPress={handleVoltar}>
               <Text style={styles.backText}>← Voltar</Text>
             </Pressable>
             <Text style={styles.headerTitle}>Meu Perfil</Text>
@@ -118,7 +190,11 @@ export default function PerfilScreen() {
           <View style={styles.avatarSection}>
             <Pressable style={styles.avatar} onPress={escolherFoto}>
               {fotoUri ? (
-                <Image source={{ uri: fotoUri }} style={styles.avatarImage} />
+                <Image
+                  source={{ uri: fotoUri }}
+                  style={styles.avatarImage}
+                  onError={() => setFotoUri(null)}
+                />
               ) : (
                 <Text style={styles.avatarText}>{iniciais}</Text>
               )}
