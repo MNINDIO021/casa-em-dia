@@ -48,6 +48,7 @@ const CATEGORIAS_RECEITA = [
   'Investimentos',
   'Outros',
 ];
+
 function formatarCampoMoeda(texto: string) {
   const digitos = texto.replace(/\D/g, '');
   if (!digitos) return '';
@@ -63,6 +64,7 @@ function converterMoedaParaNumero(texto: string): number {
   if (!digitos) return 0;
   return Number(digitos) / 100;
 }
+
 export default function HomeScreen() {
   const [nome, setNome] = useState('');
   const [fotoUri, setFotoUri] = useState<string | null>(null);
@@ -96,9 +98,10 @@ export default function HomeScreen() {
   const labelMes = mesSelecionado
     .toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
     .replace(/^./, (c) => c.toUpperCase());
+
   const carregarResumo = useCallback(async () => {
     setCarregandoDados(true);
-const {
+    const {
       data: { user },
     } = await supabase.auth.getUser();
 
@@ -108,7 +111,12 @@ const {
     }
 
     setNome(user.user_metadata?.nome ?? '');
-    setFotoUri(user.user_metadata?.avatar_url ?? null);
+    const avatarSalvo = user.user_metadata?.avatar_url ?? null;
+    const fotoValida =
+      Platform.OS === 'web' && avatarSalvo?.startsWith('file://')
+        ? null
+        : avatarSalvo;
+    setFotoUri(fotoValida);
 
     const ano = mesSelecionado.getFullYear();
     const mes = mesSelecionado.getMonth();
@@ -134,7 +142,8 @@ const {
         .lt('data_lancamento', inicioProximoMes)
         .order('data_lancamento', { ascending: false }),
     ]);
-setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
+
+    setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
     const somaReceitas = (receitasData ?? []).reduce(
       (acc, item) => acc + Number(item.valor || 0),
       0
@@ -169,13 +178,21 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
     setTotalDespesas(somaDespesas);
     setLancamentos(combinados);
     setCarregandoDados(false);
- }, [mesSelecionado]);
+  }, [mesSelecionado]);
 
   useFocusEffect(
     useCallback(() => {
       carregarResumo();
     }, [carregarResumo])
   );
+
+  function mostrarAviso(titulo: string, mensagem: string) {
+    if (Platform.OS === 'web') {
+      window.alert(`${titulo}: ${mensagem}`);
+    } else {
+      Alert.alert(titulo, mensagem);
+    }
+  }
 
   function abrirModalNovo(tipo: TipoLancamento) {
     const categoriaInicial =
@@ -203,13 +220,13 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
   }
 
   async function handleSalvarLancamento() {
-    const valorLimpo = converterMoedaParaNumero(valorTexto);  
-      if (!descricao.trim()) {
-      Alert.alert('Atenção', 'Informe uma descrição.');
+    const valorLimpo = converterMoedaParaNumero(valorTexto);
+    if (!descricao.trim()) {
+      mostrarAviso('Atenção', 'Informe uma descrição.');
       return;
     }
     if (!valorTexto.trim() || Number.isNaN(valorLimpo) || valorLimpo <= 0) {
-      Alert.alert('Atenção', 'Informe um valor maior que zero.');
+      mostrarAviso('Atenção', 'Informe um valor maior que zero.');
       return;
     }
 
@@ -218,7 +235,7 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
     } = await supabase.auth.getUser();
 
     if (!user) {
-      Alert.alert('Erro', 'Sessão expirada. Entre novamente.');
+      mostrarAviso('Erro', 'Sessão expirada. Entre novamente.');
       return;
     }
 
@@ -245,7 +262,7 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
     setSalvando(false);
 
     if (error) {
-      Alert.alert('Erro ao guardar', error.message);
+      mostrarAviso('Erro ao guardar', error.message);
       return;
     }
 
@@ -256,6 +273,13 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
 
   function handleConfirmarExclusao() {
     if (!lancamentoEditando) return;
+
+    if (Platform.OS === 'web') {
+      if (window.confirm(`Deseja apagar "${lancamentoEditando.descricao}"?`)) {
+        executarExclusao();
+      }
+      return;
+    }
 
     Alert.alert(
       'Excluir lançamento',
@@ -290,7 +314,7 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
     setSalvando(false);
 
     if (error) {
-      Alert.alert('Erro ao excluir', error.message);
+      mostrarAviso('Erro ao excluir', error.message);
       return;
     }
 
@@ -324,9 +348,13 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
             <Text style={styles.greeting}>CONTROLE DA CASA</Text>
             <Text style={styles.title}>Casa em Dia 🏡</Text>
           </View>
-          <Pressable style={styles.avatar} onPress={() => router.push('/perfil')}>
+          <Pressable style={styles.avatar} onPress={() => router.push('/(app)/perfil')}>
             {fotoUri ? (
-              <Image source={{ uri: fotoUri }} style={styles.avatarImage} />
+              <Image
+                source={{ uri: fotoUri }}
+                style={styles.avatarImage}
+                onError={() => setFotoUri(null)}
+              />
             ) : (
               <Text style={styles.avatarText}>{iniciais}</Text>
             )}
@@ -351,10 +379,11 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
             </View>
           </View>
         </View>
+
         <AlertaContasCard
-  gatilhoAtualizacao={atualizacaoPlanejamento}
-  onAbrirPlanejamento={() => setPlanejamentoVisivel(true)}
-/>
+          gatilhoAtualizacao={atualizacaoPlanejamento}
+          onAbrirPlanejamento={() => setPlanejamentoVisivel(true)}
+        />
 
         <Text style={styles.sectionTitle}>Acesso rápido</Text>
 
@@ -376,17 +405,19 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
             </Text>
           </Pressable>
         </View>
+
         <Pressable
-            style={styles.planningAction}
-             onPress={() => setPlanejamentoVisivel(true)}>
-            <Text style={styles.planningActionIcon}>🗓️</Text>
-             <Text style={styles.planningActionText}>Planejamento / Boleto</Text>
-          </Pressable>
+          style={styles.planningAction}
+          onPress={() => setPlanejamentoVisivel(true)}>
+          <Text style={styles.planningActionIcon}>🗓️</Text>
+          <Text style={styles.planningActionText}>Planejamento / Boleto</Text>
+        </Pressable>
+
         <DashboardCharts
-       lancamentos={lancamentos}
-       carregando={carregandoDados}
-       erro={erroCarregamento}
-     />
+          lancamentos={lancamentos}
+          carregando={carregandoDados}
+          erro={erroCarregamento}
+        />
 
         <Text style={styles.sectionTitle}>Contas da casa</Text>
 
@@ -473,14 +504,14 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
                           ? styles.categoryChipExpenseActive
                           : styles.categoryChipIncomeActive),
                     ]}
-                          onPress={() => selecionarCategoria(cat)}>
-                        <Text
-                              style={[
-                         styles.categoryChipText,
-                   selecionada && styles.categoryChipTextActive,
-                             ]}>
-                        {cat}
-                      </Text>
+                    onPress={() => selecionarCategoria(cat)}>
+                    <Text
+                      style={[
+                        styles.categoryChipText,
+                        selecionada && styles.categoryChipTextActive,
+                      ]}>
+                      {cat}
+                    </Text>
                   </Pressable>
                 );
               })}
@@ -496,14 +527,14 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
             />
 
             <Text style={styles.label}>Valor ($)</Text>
-<TextInput
-  style={styles.input}
-  placeholder="$ 0,00"
-  placeholderTextColor="#829087"
-  keyboardType="number-pad"
-  value={valorTexto}
-  onChangeText={(texto) => setValorTexto(formatarCampoMoeda(texto))}
-/>
+            <TextInput
+              style={styles.input}
+              placeholder="$ 0,00"
+              placeholderTextColor="#829087"
+              keyboardType="number-pad"
+              value={valorTexto}
+              onChangeText={(texto) => setValorTexto(formatarCampoMoeda(texto))}
+            />
 
             <View style={styles.modalActions}>
               <Pressable
@@ -543,13 +574,14 @@ setErroCarregamento(erroReceitas?.message ?? erroDespesas?.message ?? null);
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
       <PlanejamentoModal
         visivel={planejamentoVisivel}
         onFechar={() => setPlanejamentoVisivel(false)}
         onAtualizar={() => {
-        carregarResumo();
-        setAtualizacaoPlanejamento((prev) => prev + 1);
-      }}
+          carregarResumo();
+          setAtualizacaoPlanejamento((prev) => prev + 1);
+        }}
       />
     </SafeAreaView>
   );
@@ -884,26 +916,27 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: {
     opacity: 0.6,
-  },planningAction: {
-  marginHorizontal: 20,
-  marginTop: 10,
-  backgroundColor: '#FFFFFF',
-  borderRadius: 14,
-  paddingVertical: 12,
-  paddingHorizontal: 14,
-  flexDirection: 'row',
-  alignItems: 'center',
-  justifyContent: 'center',
-  gap: 8,
-  borderWidth: 1,
-  borderColor: '#D8E0DA',
-},
-planningActionIcon: {
-  fontSize: 16,
-},
-planningActionText: {
-  color: '#183D2B',
-  fontSize: 14,
-  fontWeight: '800',
-},
+  },
+  planningAction: {
+    marginHorizontal: 20,
+    marginTop: 10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: '#D8E0DA',
+  },
+  planningActionIcon: {
+    fontSize: 16,
+  },
+  planningActionText: {
+    color: '#183D2B',
+    fontSize: 14,
+    fontWeight: '800',
+  },
 });

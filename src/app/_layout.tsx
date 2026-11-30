@@ -48,10 +48,9 @@ export default function RootLayout() {
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AnimatedSplashOverlay />
       <Stack screenOptions={{ headerShown: false }}>
-  <Stack.Screen name="(app)" />
-  <Stack.Screen name="(auth)" />
-  <Stack.Screen name="perfil" />
-</Stack>
+        <Stack.Screen name="(app)" />
+        <Stack.Screen name="(auth)" />
+      </Stack>
     </ThemeProvider>
   );
 }
