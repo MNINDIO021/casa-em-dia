@@ -19,11 +19,11 @@ Aplicação web e mobile de gestão financeira pessoal e doméstica, focada no c
 
 | Login | Dashboard |
 | :---: | :---: |
-| ![Tela de Login](./screenshots/login.jpeg) | ![Dashboard Mobile](./screenshots/mobile-dashboard.jpeg) |
+| ![Tela de Login](screenshots/screenshots/login.jpeg) | ![Dashboard Mobile](screenshots/screenshots/mobile-dashboard.jpeg) |
 
 | Gráficos | Perfil |
 | :---: | :---: |
-| ![Gráficos](./screenshots/graficos.jpeg) | ![Meu Perfil](./screenshots/perfil.jpeg.jfif) |
+| ![Gráficos](screenshots/screenshots/graficos.jpeg) | ![Meu Perfil](screenshots/screenshots/perfil.jpeg.jfif) |
 
 ---
 
